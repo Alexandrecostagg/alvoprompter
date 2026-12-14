@@ -8,6 +8,18 @@ import { DEFAULT_SETTINGS } from '../src/lib/types'
 import '../src/index.css'
 
 const query = new URLSearchParams(location.search)
+class SyntheticSpeech {
+  static current: SyntheticSpeech | null = null
+  continuous = true; interimResults = true; lang = 'pt-BR'
+  onresult: ((event: { resultIndex: number; results: { isFinal: boolean; 0: { transcript: string } }[] }) => void) | null = null
+  onerror: ((event: { error: string }) => void) | null = null
+  onend: (() => void) | null = null
+  onstart: (() => void) | null = null
+  start() { SyntheticSpeech.current = this; this.onstart?.() }
+  abort() { if (SyntheticSpeech.current === this) SyntheticSpeech.current = null }
+  static say(text: string) { this.current?.onresult?.({ resultIndex: 0, results: [{ isFinal: false, 0: { transcript: text } }] }) }
+}
+if (query.has('synthetic-speech')) Object.defineProperty(window, 'SpeechRecognition', { value: SyntheticSpeech })
 if (query.has('iphone')) {
   Object.defineProperty(navigator, 'userAgent', { value: 'iPhone QA' })
   const style = document.createElement('style')
@@ -68,7 +80,12 @@ function Harness() {
     const timer = setInterval(() => setCapture(`microfones ativos: ${streams.flatMap(s => s.getAudioTracks()).filter(t => t.readyState === 'live').length}; sessão: ${audioSession.type}`), 100)
     return () => clearInterval(timer)
   }, [])
-  return <><output aria-label="Diagnóstico de captura" style={{position:'fixed',bottom:0,right:0,zIndex:100,fontSize:9,background:'#fff',color:'#000'}}>{capture}</output>{view === 'video-editor' ? <VideoEditor /> : view === 'editor' ? <p>Roteiro recuperado</p> : view === 'library' ? <ScriptLibrary /> : <PrompterView />}</>
+  return <>{query.has('synthetic-speech') && <div aria-label="Controles de fala sintética" style={{position:'fixed',top:170,right:8,zIndex:110,display:'flex',flexDirection:'column',background:'#fff',color:'#000',fontSize:12}}>
+    <button onClick={() => SyntheticSpeech.say('Primeiro prepare seu roteiro')}>Falar início</button>
+    <button onClick={() => SyntheticSpeech.say('Primeiro prepare seu roteiro')}>Repetir resultado</button>
+    <button onClick={() => SyntheticSpeech.say('Primeiro prepare seu roteiro Depois olhe para a câmera')}>Falar próximo trecho</button>
+    <button onClick={() => SyntheticSpeech.current?.onerror?.({error:'not-allowed'})}>Simular falha de permissão</button>
+  </div>}<output aria-label="Diagnóstico de captura" style={{position:'fixed',bottom:0,right:0,zIndex:100,fontSize:9,background:'#fff',color:'#000'}}>{capture}</output>{view === 'video-editor' ? <VideoEditor /> : view === 'editor' ? <p>Roteiro recuperado</p> : view === 'library' ? <ScriptLibrary /> : <PrompterView />}</>
 }
 const root = import.meta.hot?.data.root ?? createRoot(document.getElementById('root')!)
 if (import.meta.hot) import.meta.hot.data.root = root

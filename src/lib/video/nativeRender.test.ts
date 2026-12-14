@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
-  render: vi.fn(), cancel: vi.fn(), remove: vi.fn(), addListener: vi.fn(), stat: vi.fn(), rmdir: vi.fn(), read: vi.fn(),
+  render: vi.fn(), cancel: vi.fn(), remove: vi.fn(), addListener: vi.fn(), stat: vi.fn(), rmdir: vi.fn(), read: vi.fn(), writeFile: vi.fn(),
 }))
 vi.mock('@capacitor/core', () => ({ registerPlugin: () => mocks, Capacitor: { isNativePlatform: () => true, getPlatform: () => 'ios' } }))
-vi.mock('@capacitor/filesystem', () => ({ Directory: { Library: 'LIBRARY' }, Filesystem: mocks }))
+vi.mock('@capacitor/filesystem', () => ({ Directory: { Library: 'LIBRARY' }, Encoding: { UTF8: 'utf8' }, Filesystem: mocks }))
 vi.mock('../capture/readNativeMovie', () => ({ readNativeMovie: mocks.read }))
 import { CAPTION_THEMES, renderVideo, type RenderConfig } from './render'
 import { musicWav } from './nativeRender'
@@ -16,6 +16,7 @@ beforeEach(() => {
   vi.clearAllMocks(); mocks.stat.mockResolvedValue({ size: 100 }); mocks.rmdir.mockResolvedValue({})
   mocks.addListener.mockResolvedValue({ remove: mocks.remove }); mocks.remove.mockResolvedValue(undefined)
   mocks.cancel.mockResolvedValue(undefined)
+  mocks.writeFile.mockResolvedValue({ uri: 'file:///ownership.json' })
   mocks.render.mockResolvedValue({ uri: 'file:///final.mp4', type: 'video/mp4', bytes: 5, validation: { healthy: true } })
   mocks.read.mockResolvedValue(new Blob(['final'], { type: 'video/mp4' }))
 })

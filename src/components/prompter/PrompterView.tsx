@@ -9,6 +9,7 @@ import { splitWords } from '../../lib/text'
 import { useTextScrub } from '../../hooks/useTextScrub'
 import { usePrompterEngine } from '../../hooks/usePrompterEngine'
 import { useVoiceTrack, type VoiceTrackingMode } from '../../hooks/useVoiceTrack'
+import { nativeSpeechAvailable } from '../../lib/nativeSpeech'
 import { useGamepad } from '../../hooks/useGamepad'
 import { useRecorder, formatElapsed } from '../../hooks/useRecorder'
 import { useTranscription } from '../../hooks/useTranscription'
@@ -37,6 +38,7 @@ export default function PrompterView() {
   const [immersive, setImmersive] = useState(false)
   const [nativeTop, setNativeTop] = useState(0)
   const iosCamera = isAppleMobile() && settings.cameraOn
+  const cameraBlocksVoice = iosCamera && !nativeSpeechAvailable()
   const [showSettings, setShowSettings] = useState(false)
   const [showResult, setShowResult] = useState(false)
   const resultModalRef = useRef<HTMLDivElement>(null)
@@ -49,7 +51,6 @@ export default function PrompterView() {
   const [transError, setTransError] = useState<string | null>(null)
   const [shareBusy, setShareBusy] = useState(false)
   const [shareMsg, setShareMsg] = useState<string | null>(null)
-  const [voiceFallback, setVoiceFallback] = useState(false)
   const [pendingLeave, setPendingLeave] = useState<View | null>(null)
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return
@@ -75,7 +76,6 @@ export default function PrompterView() {
   const lineHRef = useRef(0)
   const activeIdxRef = useRef(-1)
   const pausedByVoiceRef = useRef(false)
-  const voiceFallbackRef = useRef(false)
   const voiceModeRef = useRef<VoiceTrackingMode>('none')
   const lastPctAtRef = useRef(0)
 
@@ -144,7 +144,6 @@ export default function PrompterView() {
     wpm: effectiveWpm,
     onFrame: applyFrame,
   })
-  const startEngine = engine.start
   const rehearsal = useRehearsalSave(currentScript, settings, engine)
   const rehearsalAudio = useRehearsalAudio(currentScript, settings, () => engine.fraction.current)
 
@@ -161,20 +160,10 @@ export default function PrompterView() {
     }
   }, [])
 
-  useEffect(() => {
-    const onSeek = (e: Event) => {
-      const f = (e as CustomEvent<number>).detail
-      if (typeof f === 'number' && Number.isFinite(f)) engine.seekToFraction(f)
-    }
-    window.addEventListener('pf-seek', onSeek)
-    return () => window.removeEventListener('pf-seek', onSeek)
-  }, [engine])
-
   const handleSpeechActivity = useCallback(
     (active: boolean) => {
       const state = useAppStore.getState()
-      if (voiceFallbackRef.current) return
-      if (!state.settings.cameraOn && state.settings.mode !== 'voice') return
+      if (state.settings.mode !== 'voice') return
       if (active) {
         if (voiceModeRef.current === 'audio-level') {
           pausedByVoiceRef.current = false
@@ -185,7 +174,7 @@ export default function PrompterView() {
           pausedByVoiceRef.current = false
           engine.start()
         }
-      } else if (engine.state === 'running' && state.settings.mode === 'voice') {
+      } else if (engine.getState() === 'running') {
         pausedByVoiceRef.current = true
         engine.pause()
       }
@@ -204,7 +193,7 @@ export default function PrompterView() {
   const voice = useVoiceTrack({
     words,
     enabled:
-      settings.mode === 'voice' && !rehearsalAudio.active && !showResult && !iosCamera && (engine.state === 'running' || engine.state === 'paused'),
+      settings.mode === 'voice' && !rehearsalAudio.active && !showResult && !cameraBlocksVoice && (engine.state === 'running' || engine.state === 'paused'),
     lang: settings.voiceLang,
     sensitivity: settings.voiceSensitivity,
     onWordMatch: (i) => engine.seekToWord(i),
@@ -213,10 +202,21 @@ export default function PrompterView() {
   })
 
   const recorder = useRecorder()
+  const pauseText = () => { pausedByVoiceRef.current = false; engine.pause(); voice.stop() }
+  const resetText = () => { pauseText(); engine.stop(); voice.reset() }
+  const nudgeText = (delta: number) => { pauseText(); engine.nudge(delta) }
+  useEffect(() => {
+    const onSeek = (event: Event) => {
+      const fraction = (event as CustomEvent<number>).detail
+      if (typeof fraction === 'number' && Number.isFinite(fraction)) { pauseText(); engine.seekToFraction(fraction) }
+    }
+    window.addEventListener('pf-seek', onSeek)
+    return () => window.removeEventListener('pf-seek', onSeek)
+  })
   const textScrub = useTextScrub({
     fraction: () => engine.fraction.current,
     offsets: () => offsetsRef.current,
-    pause: () => { pausedByVoiceRef.current = false; engine.pause(); voice.stop() },
+    pause: pauseText,
     seek: engine.seekToFraction,
   })
   const closeResult = () => {
@@ -238,21 +238,12 @@ export default function PrompterView() {
   }, [setRecorderFilter, beautyCss])
 
   useEffect(() => {
-    voiceFallbackRef.current = voiceFallback
-  }, [voiceFallback])
-
-  useEffect(() => {
-    if (settings.mode !== 'voice') {
-      setVoiceFallback(false)
-      return
-    }
-    if (!voiceFallbackRef.current && (iosCamera || !voice.supported || voice.error) && (engine.state === 'running' || engine.state === 'paused')) {
+    if (settings.mode === 'voice' && (cameraBlocksVoice || rehearsalAudio.active || !voice.supported || voice.error) && engine.state === 'running') {
       pausedByVoiceRef.current = false
-      voiceFallbackRef.current = true
-      setVoiceFallback(true)
-      startEngine('fixed')
+      pauseEngine()
+      stopVoice()
     }
-  }, [engine.state, settings.mode, startEngine, voice.error, voice.supported, iosCamera])
+  }, [engine.state, settings.mode, voice.error, voice.supported, cameraBlocksVoice, rehearsalAudio.active, pauseEngine, stopVoice])
 
   const handleShareRecording = async (saveOnly = false) => {
     if (!recorder.videoBlob || shareBusy) return
@@ -279,6 +270,7 @@ export default function PrompterView() {
 
   const stopRecording = useCallback(() => {
     stopVoice()
+    pausedByVoiceRef.current = false
     stopTranscription()
     recorder.stop()
     pauseEngine()
@@ -294,6 +286,7 @@ export default function PrompterView() {
   useEffect(() => {
     if (recorder.videoBlob) {
       stopVoice()
+      pausedByVoiceRef.current = false
       stopTranscription()
       pauseEngine()
       setShowResult(true)
@@ -317,7 +310,7 @@ export default function PrompterView() {
     engine.stop()
     if (resumeFraction > 0 && resumeFraction < 1) engine.seekToFraction(resumeFraction)
     voice.stop()
-    voice.reset()
+    voice.reset(Math.round(resumeFraction * Math.max(0, words.length - 1)))
     transcription.stop()
     if (!await recorder.start()) { setShowResult(true); return }
     recStartRef.current = performance.now()
@@ -327,11 +320,9 @@ export default function PrompterView() {
     setShareMsg(null)
     setShowResult(false)
     trackEvent('record_start')
-    const fallback = settings.mode === 'voice' && (iosCamera || !voice.supported)
-    voiceFallbackRef.current = fallback
-    setVoiceFallback(fallback)
-    engine.start(fallback ? 'fixed' : undefined)
-    if (settings.mode === 'voice' && !fallback) voice.start()
+    if (settings.mode === 'voice' && (cameraBlocksVoice || !voice.supported)) return
+    engine.start()
+    if (settings.mode === 'voice') voice.start()
   }
 
   const handleTranslate = useCallback(async () => {
@@ -487,19 +478,17 @@ export default function PrompterView() {
       return
     }
     voice.reset(Math.round(engine.fraction.current * Math.max(0, words.length - 1)))
-    const fallbackToAutomatic = rehearsalAudio.active || (settings.mode === 'voice' && (iosCamera || !voice.supported))
+    if (settings.mode === 'voice' && (rehearsalAudio.active || cameraBlocksVoice || !voice.supported)) return
     pausedByVoiceRef.current = false
-    voiceFallbackRef.current = fallbackToAutomatic
-    setVoiceFallback(fallbackToAutomatic)
-    engine.start(fallbackToAutomatic ? 'fixed' : undefined)
-    if (!rehearsalAudio.active && settings.mode === 'voice' && voice.supported && !iosCamera) voice.start()
-  }, [engine, voice, settings.mode, iosCamera, rehearsalAudio.active, words.length])
+    engine.start()
+    if (settings.mode === 'voice') voice.start()
+  }, [engine, voice, settings.mode, cameraBlocksVoice, rehearsalAudio.active, words.length])
 
   const refs = useRef({ handlePrimary, showSettings, settings, updateSettings, setView: saveAndLeave })
   refs.current = { handlePrimary, showSettings, settings, updateSettings, setView: saveAndLeave }
 
-  const engineRef = useRef({ stop: engine.stop, nudge: engine.nudge })
-  engineRef.current = { stop: engine.stop, nudge: engine.nudge }
+  const engineRef = useRef({ stop: resetText, nudge: nudgeText })
+  engineRef.current = { stop: resetText, nudge: nudgeText }
 
   const gamepadConnected = useGamepad((action) => {
     if (action === 'primary') refs.current.handlePrimary()
@@ -529,10 +518,10 @@ export default function PrompterView() {
           else void nav('library')
           break
         case 'ArrowUp':
-          engine.nudge(-0.02)
+          engineRef.current.nudge(-0.02)
           break
         case 'ArrowDown':
-          engine.nudge(0.02)
+          engineRef.current.nudge(0.02)
           break
         case 'm':
         case 'M':
@@ -579,7 +568,6 @@ export default function PrompterView() {
       return pausedByVoiceRef.current ? 'Pausado · aguardando sua voz' : 'Pausado'
     }
     if (settings.mode === 'voice') {
-      if (voiceFallback) return 'Rolando (automático)'
       if (voice.mode === 'audio-level') {
         return voice.listening ? 'Microfone ativo · siga falando' : 'Preparando microfone...'
       }
@@ -787,17 +775,17 @@ export default function PrompterView() {
         </div>
       )}
 
-      {settings.mode === 'voice' && (iosCamera || !voice.supported || voice.error) ? (
-        <div className="relative z-10 border-b px-3 py-2 text-center text-xs" style={{ borderColor: 'var(--border)', background: iosCamera ? 'rgba(148,163,184,.10)' : 'rgba(251,191,36,.12)', color: iosCamera ? '#cbd5e1' : 'var(--warn)' }} role="status">
-          {iosCamera ? 'Rolagem automática com a câmera ligada. Toque em Ajustes → Leitura para mudar a velocidade.' : voice.error
-            ? `${voice.error} A rolagem automática foi ativada.`
-            : 'Rolagem por voz indisponível neste aparelho. A velocidade automática será usada.'}
+      {settings.mode === 'voice' && (cameraBlocksVoice || rehearsalAudio.active || !voice.supported || voice.error) ? (
+        <div className="relative z-10 border-b px-3 py-2 text-center text-xs" style={{ borderColor: 'var(--border)', background: 'rgba(251,191,36,.12)', color: 'var(--warn)' }} role="status">
+          <p>{cameraBlocksVoice ? 'Para acompanhar a voz com a câmera, use a versão atualizada do app para iPhone.' : rehearsalAudio.active ? 'O acompanhamento por voz não está disponível durante este ensaio com áudio.' : voice.error ?? 'O acompanhamento por voz não está disponível neste aparelho.'} O texto permanece pausado.{recorder.isRecording ? ' O vídeo continua gravando.' : ''}</p>
+          <div className="mt-2 flex flex-wrap justify-center gap-2">{voice.error && !cameraBlocksVoice && !rehearsalAudio.active && voice.supported && <button className="min-h-11 rounded-lg border px-3 font-semibold" onClick={handlePrimary}>Tentar acompanhar novamente</button>}<button className="min-h-11 rounded-lg border px-3 font-semibold" onClick={() => { voice.stop(); pausedByVoiceRef.current = false; updateSettings({ mode: 'fixed' }); engine.start('fixed') }}>Usar velocidade automática</button></div>
         </div>
       ) : null}
+      {settings.mode === 'voice' && voice.starting && <p role="status" className="relative z-10 px-3 py-2 text-center text-xs">Preparando o acompanhamento por voz…</p>}
 
-      {settings.mode === 'voice' && !iosCamera && voice.supported && !voice.error && voice.mode === 'audio-level' ? (
+      {settings.mode === 'voice' && !cameraBlocksVoice && voice.supported && !voice.error && voice.mode === 'audio-level' ? (
         <div className="relative z-10 border-b px-3 py-2 text-center text-xs" style={{ borderColor: 'rgba(34,211,238,.3)', background: 'rgba(34,211,238,.1)', color: '#a5f3fc' }} role="status">
-          Modo compatível com Android: o texto avança enquanto o microfone detecta sua fala e pausa no silêncio.
+          Acompanhamento pelo som: o texto avança ao detectar fala e pausa no silêncio. Este modo não identifica as palavras lidas.
         </div>
       ) : null}
 
@@ -827,7 +815,7 @@ export default function PrompterView() {
         </div>
         <div className="mx-auto flex max-w-4xl items-center justify-center gap-2 sm:gap-3">
           <button
-            onClick={engine.stop}
+            onClick={resetText}
             className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border text-lg"
             style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
             aria-label="Reiniciar roteiro"
@@ -897,7 +885,7 @@ export default function PrompterView() {
       </div>
 
       {showSettings && (
-        <SettingsPanel cameraUsesAutomaticScroll={iosCamera} settings={settings} filterUnavailable={recorder.filterUnavailable} isRecording={recorder.isRecording || rehearsalAudio.active} wordCount={words.length} onClose={() => setShowSettings(false)} />
+        <SettingsPanel voiceWithCameraUnavailable={cameraBlocksVoice} settings={settings} filterUnavailable={recorder.filterUnavailable} isRecording={recorder.isRecording || rehearsalAudio.active} wordCount={words.length} onClose={() => setShowSettings(false)} />
       )}
 
       {showResult && (

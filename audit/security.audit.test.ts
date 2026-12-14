@@ -42,6 +42,18 @@ async function setup() {
 }
 
 describe('security boundaries with real signed JWTs', () => {
+  it('keeps public readiness flags without exposing AI providers, models or internal identity configuration', async () => {
+    const { req, env } = await setup()
+    Object.assign(env, { GEMINI_API_KEY:'test-key', GROQ_API_KEY:'test-key', GEMINI_MODEL:'private-model', GROQ_MODEL:'private-fallback', GEMINI_TTS_VOICE:'private-voice' })
+    const response = await req('/health', 'GET', undefined, null)
+    expect(response.status).toBe(200)
+    const payload = await response.json() as Record<string, unknown>
+    expect(payload.ai).toMatchObject({ configured:true, fallbackReady:true })
+    expect(payload).toHaveProperty('billing')
+    expect(payload).toHaveProperty('appleBilling')
+    expect(payload).toHaveProperty('googleBilling')
+    expect(JSON.stringify(payload)).not.toMatch(/gemini|groq|model|providers|projectId|voice|private-/i)
+  })
   it.each(['/account', '/sync', '/schedules', '/workspaces', '/media/private.mp4', '/broll'])('rejects anonymous %s', async path => {
     const { req } = await setup()
     expect((await req(path, 'GET', undefined, null)).status).toBe(401)

@@ -6,6 +6,28 @@ on:
   pull_request:
 
 jobs:
+  ios-compile:
+    runs-on: macos-26
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: npm
+      - run: npm ci
+      - run: npm run native:prepare
+      - run: npm run build:native
+      - run: npx cap sync ios
+      - run: npm run native:prepare
+      - name: Test native media isolation with disposable files
+        run: |
+          swiftc -parse-as-library native/ios/CaptureValidation.swift native/ios/NativeMediaStore.swift native/ios/NativeMediaStoreTests.swift -o "$RUNNER_TEMP/media-tests"
+          "$RUNNER_TEMP/media-tests"
+      - name: Compile the iOS app without signing credentials
+        run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/alvo-ios" CODE_SIGNING_ALLOWED=NO build
   quality:
     runs-on: ubuntu-latest
     steps:

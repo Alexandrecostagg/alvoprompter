@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createAudioLevelCapture } from '../lib/audioLevelCapture'
-import { similarity, type WordToken } from '../lib/text'
+import { type WordToken } from '../lib/text'
+import { VoiceFollower } from '../lib/voiceFollower'
 import {
   getSpeechRecognitionCtor,
   type SpeechRecognitionEventLike,
@@ -17,11 +18,9 @@ interface VoiceTrackOptions {
   onUtterance?: (text: string) => void
 }
 
-const SILENCE_MS = 1800
+const SILENCE_MS = 700
 const LEVEL_SAMPLE_MS = 50
 const SILENCE_REFRESH_MS = 250
-const AHEAD_WINDOW = 8
-const BEHIND_WINDOW = 3
 
 export type VoiceTrackingMode = 'recognition' | 'audio-level' | 'none'
 
@@ -45,32 +44,28 @@ export function useVoiceTrack({
 }: VoiceTrackOptions) {
   const [mode, setMode] = useState<VoiceTrackingMode>(initialTrackingMode)
   const [listening, setListening] = useState(false)
+  const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
   const runningRef = useRef(false)
-  const pointerRef = useRef(0)
+  const followerRef = useRef(new VoiceFollower(words, sensitivity))
+  const inputsRef = useRef({ words, sensitivity })
+  if (inputsRef.current.words !== words || inputsRef.current.sensitivity !== sensitivity) {
+    const position = inputsRef.current.words === words ? followerRef.current.position : 0
+    followerRef.current = new VoiceFollower(words, sensitivity)
+    followerRef.current.reset(position)
+    inputsRef.current = { words, sensitivity }
+  }
   const activeRef = useRef(false)
   const silenceTimerRef = useRef<number | null>(null)
   const lastSilenceRefreshRef = useRef(0)
-  const exactMapRef = useRef<Map<string, number[]>>(new Map())
+  const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [audioCapture] = useState(createAudioLevelCapture)
   const micAnalyserRef = useRef<AnalyserNode | null>(null)
   const micFrameRef = useRef(0)
   const cbRef = useRef({ words, onWordMatch, onSpeechActivity, sensitivity, lang, onUtterance })
   cbRef.current = { words, onWordMatch, onSpeechActivity, sensitivity, lang, onUtterance }
-
-  useEffect(() => {
-    const map = new Map<string, number[]>()
-    for (const w of words) {
-      if (!w.normalized) continue
-      const list = map.get(w.normalized)
-      if (list) list.push(w.index)
-      else map.set(w.normalized, [w.index])
-    }
-    exactMapRef.current = map
-    pointerRef.current = 0
-  }, [words])
 
   const markActive = useCallback(() => {
     const now = performance.now()
@@ -92,59 +87,18 @@ export function useVoiceTrack({
     }, SILENCE_MS)
   }, [])
 
-  const processText = useCallback(
-    (text: string) => {
-      const { words, onWordMatch, sensitivity } = cbRef.current
-      if (!words.length) return
-      const tokens = text.split(/\s+/).filter(Boolean)
-      let pointer = pointerRef.current
-      for (const token of tokens) {
-        let bestIdx = -1
-        let bestScore = sensitivity
-        const from = Math.max(0, pointer - BEHIND_WINDOW)
-        const to = Math.min(words.length - 1, pointer + AHEAD_WINDOW)
-        for (let i = from; i <= to; i++) {
-          const score = similarity(token, words[i].normalized)
-          if (score > bestScore) {
-            bestScore = score
-            bestIdx = i
-          }
-        }
-        if (bestIdx < 0) {
-          const candidates = exactMapRef.current.get(token.toLowerCase())
-          if (candidates?.length) {
-            const nearest = candidates.reduce((a, b) =>
-              Math.abs(a - pointer) <= Math.abs(b - pointer) ? a : b,
-            )
-            if (Math.abs(nearest - pointer) > AHEAD_WINDOW) {
-              bestIdx = nearest
-            }
-          }
-        }
-        if (bestIdx >= pointer) {
-          pointer = bestIdx + 1
-          onWordMatch(bestIdx)
-        }
-      }
-      pointerRef.current = Math.min(pointer, words.length)
-    },
-    [],
-  )
-
   const handleResult = useCallback(
     (event: SpeechRecognitionEventLike) => {
-      markActive()
-      const { onUtterance } = cbRef.current
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const r = event.results[i]
-        if (r?.isFinal) {
-          const text = String(r[0]?.transcript ?? '').trim()
-          if (text) onUtterance?.(text)
-        }
-        processText(String(event.results[i]?.[0]?.transcript ?? ''))
+        if (!r) continue
+        const update = followerRef.current.accept(i, String(r[0]?.transcript ?? ''), r.isFinal)
+        if (update.changed) markActive()
+        if (update.index != null) cbRef.current.onWordMatch(update.index)
+        if (update.utterance) cbRef.current.onUtterance?.(update.utterance)
       }
     },
-    [markActive, processText],
+    [markActive],
   )
 
   const releaseAudioLevel = useCallback(() => {
@@ -155,11 +109,14 @@ export function useVoiceTrack({
 
   const stop = useCallback(() => {
     runningRef.current = false
+    if (restartTimerRef.current != null) clearTimeout(restartTimerRef.current)
+    restartTimerRef.current = null
     const recognition = recognitionRef.current
     recognitionRef.current = null
     recognition?.abort()
     releaseAudioLevel()
     setListening(false)
+    setStarting(false)
     if (silenceTimerRef.current != null) window.clearTimeout(silenceTimerRef.current)
     silenceTimerRef.current = null
     lastSilenceRefreshRef.current = 0
@@ -222,22 +179,26 @@ export function useVoiceTrack({
     rec.continuous = true
     rec.interimResults = true
     rec.lang = cbRef.current.lang
+    rec.onstart = () => { if (recognitionRef.current === rec && runningRef.current) { setStarting(false); setListening(true) } }
     rec.onresult = event => { if (recognitionRef.current === rec && runningRef.current) handleResult(event) }
     rec.onend = () => {
       if (!runningRef.current || recognitionRef.current !== rec) return
-      window.setTimeout(() => {
+      restartTimerRef.current = setTimeout(() => {
         if (runningRef.current && recognitionRef.current === rec) {
           try {
+            followerRef.current.reset(followerRef.current.position)
             rec.start()
           } catch {
-            /* already started */
+            runningRef.current = false
+            setListening(false)
+            setError('O acompanhamento por voz foi interrompido. Toque em Retomar texto para tentar novamente.')
           }
         }
       }, 150)
     }
     rec.onerror = (event) => {
       if (recognitionRef.current !== rec || !runningRef.current) return
-      if (event.error === 'service-not-allowed' || event.error === 'language-not-supported') {
+      if ((event.error === 'service-not-allowed' || event.error === 'language-not-supported') && !rec.native) {
         runningRef.current = false
         recognitionRef.current = null
         rec.abort()
@@ -247,25 +208,28 @@ export function useVoiceTrack({
         return
       }
       if (event.error === 'not-allowed') {
-        runningRef.current = false
-        setListening(false)
+        stop()
         setError('Permissão de microfone negada. Habilite o microfone para usar a rolagem por voz.')
         return
       }
       if (event.error === 'no-speech') return
+      stop()
+      setError(event.message ?? 'O acompanhamento por voz foi interrompido. Verifique o microfone e toque em Retomar texto para tentar novamente.')
     }
     recognitionRef.current = rec
     try {
-      rec.start()
       runningRef.current = true
-      setListening(true)
+      setStarting(true)
+      rec.start()
+      if (!rec.native) { setStarting(false); setListening(true) }
     } catch {
+      stop()
       setError('Não foi possível iniciar o reconhecimento de voz neste navegador.')
     }
-  }, [handleResult, mode, startAudioLevel])
+  }, [handleResult, mode, startAudioLevel, stop])
 
   const reset = useCallback((wordIndex = 0) => {
-    pointerRef.current = Math.max(0, Math.min(cbRef.current.words.length - 1, Math.round(wordIndex)))
+    followerRef.current.reset(wordIndex)
   }, [])
 
   useEffect(() => {
@@ -274,5 +238,5 @@ export function useVoiceTrack({
 
   useEffect(() => () => stop(), [stop])
 
-  return { supported: mode !== 'none', mode, listening, error, start, stop, reset }
+  return { supported: mode !== 'none', mode, listening, starting, error, start, stop, reset }
 }

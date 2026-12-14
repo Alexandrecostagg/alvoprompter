@@ -7,6 +7,8 @@ final class NativeVideoExportPlugin: CAPPlugin, CAPBridgedPlugin {
     let jsName = "AlvoVideoExport"
     let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "render", returnType: CAPPluginReturnPromise), CAPPluginMethod(name: "cancel", returnType: CAPPluginReturnPromise)]
     private var active: (id: String, control: MovieExportControl)?
+    private let mediaActivity: NativeMediaActivity
+    init(mediaActivity: NativeMediaActivity) { self.mediaActivity = mediaActivity; super.init() }
 
     @objc func cancel(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
@@ -19,7 +21,9 @@ final class NativeVideoExportPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             guard self.active == nil else { call.reject("Já existe um vídeo sendo preparado."); return }
             guard let id = call.getString("id"), UUID(uuidString: id) != nil,
-                  let config = call.getObject("config") else { call.reject("Configuração de exportação inválida."); return }
+                  let config = call.getObject("config"), let scope = call.getString("scope") else { call.reject("Configuração de exportação inválida."); return }
+            do { _ = try NativeMediaStore.scopeOwner(scope) } catch { call.reject("Identificação dos arquivos de exportação inválida."); return }
+            guard self.mediaActivity.begin("export") else { call.reject("A limpeza dos arquivos locais está em andamento. Aguarde para exportar."); return }
             let control = MovieExportControl(); self.active = (id, control)
             let idle = UIApplication.shared.isIdleTimerDisabled
             UIApplication.shared.isIdleTimerDisabled = true
@@ -39,11 +43,13 @@ final class NativeVideoExportPlugin: CAPPlugin, CAPBridgedPlugin {
                     for uri in [edit.logo?.uri, edit.music?.uri].compactMap({ $0 }) { _ = try self.ownedFile(uri, support: support) }
                     let output = folder.appendingPathComponent(id).appendingPathExtension("mp4")
                     guard !FileManager.default.fileExists(atPath: output.path) else { throw CaptureFileError.invalid("Essa exportação já existe.") }
+                    let journal = folder.appendingPathComponent(id).appendingPathExtension("json")
+                    try JSONSerialization.data(withJSONObject: ["scope": scope, "createdAt": Date().timeIntervalSince1970]).write(to: journal, options: .atomic)
                     let validation = try await NativeVideoRenderer.render(source: source, destination: output, edit: edit, control: control) { fraction in
                         self.notifyListeners("progress", data: ["id": id, "fraction": fraction])
                     }
                     let bytes = try output.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                    let result: [String: Any] = ["uri": output.absoluteString, "type": "video/mp4", "bytes": bytes, "validation": validation.json]
+                    let result: [String: Any] = ["uri": output.absoluteString, "type": "video/mp4", "bytes": bytes, "validation": validation.json, "scope": scope]
                     try JSONSerialization.data(withJSONObject: result).write(to: folder.appendingPathComponent(id).appendingPathExtension("json"), options: .atomic)
                     outcome = result
                 } catch { failure = error }
@@ -51,6 +57,7 @@ final class NativeVideoExportPlugin: CAPPlugin, CAPBridgedPlugin {
                     NotificationCenter.default.removeObserver(observer)
                     UIApplication.shared.isIdleTimerDisabled = idle
                     self.active = nil
+                    self.mediaActivity.end("export")
                     if let outcome { call.resolve(outcome) }
                     else { call.reject(failure?.localizedDescription ?? "Não foi possível concluir o vídeo.") }
                 }

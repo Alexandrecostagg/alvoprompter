@@ -110,6 +110,7 @@ export interface RenderRange {
 export interface RenderConfig {
   sourceBlob: Blob
   nativeSource?: { id: string; scope: string }
+  nativeOwnerScope?: string
   sourceInfo?: SourceVideoInfo
   preserveOriginal?: boolean
   /** Visible source prevents WebKit from suspending a detached video decoder. */

@@ -44,7 +44,7 @@ const HTML = `<!DOCTYPE html>
 <main>
   <nav aria-label="Documentos legais"><a href="/">Privacidade e LGPD</a><a href="/terms">Termos de uso</a><a href="mailto:alexandrecostagg@gmail.com">Contato</a></nav>
   <h1>Política de Privacidade — AlvoPrompter</h1>
-  <p class="muted">Última atualização: 26 de outubro de 2026</p>
+  <p class="muted">Última atualização: 14 de dezembro de 2026</p>
 
   <p>Esta Política de Privacidade descreve como o aplicativo <strong>AlvoPrompter</strong> ("nós", "nosso" ou "aplicativo"), desenvolvido por Alexandre Costa, trata informações quando você utiliza o aplicativo na web, Android ou iOS.</p>
 
@@ -65,6 +65,7 @@ const HTML = `<!DOCTYPE html>
     <li><strong>Segurança dos serviços online:</strong> o endereço IP é usado para limitar requisições e prevenir abuso. Os contadores por IP no nosso serviço expiram após 25 horas. O Firebase Authentication pode manter registros de IP por algumas semanas para proteger cadastros e acessos. Não usamos esses registros para publicidade direcionada ou para determinar sua localização.</li>
     <li><strong>Texto para IA:</strong> pedidos de geração ou melhoria de roteiro são enviados pelo nosso Worker ao Google Gemini. Se o serviço falhar antes de entregar texto, o pedido pode ser encaminhado à Groq como alternativa. Textos para narração em arquivo de áudio também são enviados ao Google Gemini. Traduções de legendas e textos feitas pelo assistente usam Gemini, com alternativa Groq; o recurso de tradução dedicado usa Cloudflare Workers AI; a leitura de ensaio usa a voz disponibilizada pelo aparelho ou navegador.</li>
     <li><strong>Áudio:</strong> quando você solicita uma transcrição, o áudio é enviado pelo nosso Worker à Groq para obter o texto e os tempos das palavras. Em caso de indisponibilidade ou resposta sem os tempos necessários, o áudio pode ser processado pelo Cloudflare Workers AI como alternativa. As amostras de voz do Avatar IA permanecem locais e não treinam um modelo de clonagem.</li>
+    <li><strong>Acompanhamento da leitura por voz:</strong> no app para iPhone, o reconhecimento usa o serviço de fala do iOS e solicita sua permissão. Quando o idioma e o aparelho permitem, o processamento ocorre no próprio dispositivo; nos demais casos, o serviço da Apple pode processar a fala online. Na web e no Android, o serviço de reconhecimento depende do navegador e pode processar o áudio online. Esse recurso acompanha o roteiro enquanto está ativo; não envia automaticamente a gravação de vídeo ao AlvoPrompter.</li>
     <li><strong>Avatar:</strong> somente a descrição textual é enviada ao Cloudflare Workers AI para gerar uma imagem. A animação do avatar e a exportação do vídeo acontecem localmente no aparelho.</li>
     <li><strong>Conta:</strong> nome, e-mail, identificador de usuário e estado de verificação são tratados pelo Firebase Authentication e vinculados ao cadastro do AlvoPrompter.</li>
     <li><strong>Perfil opcional:</strong> nome completo, telefone e empresa ou organização informados por você ficam no Cloudflare D1, vinculados à sua conta. Telefone e organização são opcionais, podem ser removidos na tela de perfil e não são usados para autenticação por SMS.</li>

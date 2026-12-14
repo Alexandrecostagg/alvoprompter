@@ -23,6 +23,10 @@
 		19B4AE8B3CED4EE98BC719DC /* CaptureValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A4441A426004737AE4379A9 /* CaptureValidation.swift */; };
 		D76A281A3E5A42669E660111 /* NativeVideoRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 380D9242C5464920AD06BED8 /* NativeVideoRenderer.swift */; };
 		90951F0B7A944AF389C64E2D /* NativeVideoExportPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A34F70C5B14028848E2D99 /* NativeVideoExportPlugin.swift */; };
+		CDB67CB72CC74850ADB95EC5 /* NativeMediaStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 975574ED4DBA449FAC7C03C9 /* NativeMediaStore.swift */; };
+		B454FC144CAF4C37A3C2913D /* NativeMediaPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A188662D54F48A7A9EB40AC /* NativeMediaPlugin.swift */; };
+		FD46D02DA13D40CC83D1568E /* NativeSpeechService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD7C0D19C55E46808F40E293 /* NativeSpeechService.swift */; };
+		11137EDF76A54DFD80D28E3E /* NativeSpeechPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38CD9B6535AD4BBDA73B170C /* NativeSpeechPlugin.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -44,6 +48,10 @@
 		2A4441A426004737AE4379A9 /* CaptureValidation.swift */ = {isa = PBXFileReference; name = "CaptureValidation.swift"; path = "CaptureValidation.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; includeInIndex = 0; };
 		380D9242C5464920AD06BED8 /* NativeVideoRenderer.swift */ = {isa = PBXFileReference; name = "NativeVideoRenderer.swift"; path = "NativeVideoRenderer.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; includeInIndex = 0; };
 		01A34F70C5B14028848E2D99 /* NativeVideoExportPlugin.swift */ = {isa = PBXFileReference; name = "NativeVideoExportPlugin.swift"; path = "NativeVideoExportPlugin.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; includeInIndex = 0; };
+		975574ED4DBA449FAC7C03C9 /* NativeMediaStore.swift */ = {isa = PBXFileReference; name = "NativeMediaStore.swift"; path = "NativeMediaStore.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; includeInIndex = 0; };
+		8A188662D54F48A7A9EB40AC /* NativeMediaPlugin.swift */ = {isa = PBXFileReference; name = "NativeMediaPlugin.swift"; path = "NativeMediaPlugin.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; includeInIndex = 0; };
+		BD7C0D19C55E46808F40E293 /* NativeSpeechService.swift */ = {isa = PBXFileReference; name = "NativeSpeechService.swift"; path = "NativeSpeechService.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; includeInIndex = 0; };
+		38CD9B6535AD4BBDA73B170C /* NativeSpeechPlugin.swift */ = {isa = PBXFileReference; name = "NativeSpeechPlugin.swift"; path = "NativeSpeechPlugin.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; includeInIndex = 0; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -94,6 +102,10 @@
 				2A4441A426004737AE4379A9 /* CaptureValidation.swift */,
 				380D9242C5464920AD06BED8 /* NativeVideoRenderer.swift */,
 				01A34F70C5B14028848E2D99 /* NativeVideoExportPlugin.swift */,
+				975574ED4DBA449FAC7C03C9 /* NativeMediaStore.swift */,
+				8A188662D54F48A7A9EB40AC /* NativeMediaPlugin.swift */,
+				BD7C0D19C55E46808F40E293 /* NativeSpeechService.swift */,
+				38CD9B6535AD4BBDA73B170C /* NativeSpeechPlugin.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -193,6 +205,10 @@
 				19B4AE8B3CED4EE98BC719DC /* CaptureValidation.swift in Sources */,
 				D76A281A3E5A42669E660111 /* NativeVideoRenderer.swift in Sources */,
 				90951F0B7A944AF389C64E2D /* NativeVideoExportPlugin.swift in Sources */,
+				CDB67CB72CC74850ADB95EC5 /* NativeMediaStore.swift in Sources */,
+				B454FC144CAF4C37A3C2913D /* NativeMediaPlugin.swift in Sources */,
+				FD46D02DA13D40CC83D1568E /* NativeSpeechService.swift in Sources */,
+				11137EDF76A54DFD80D28E3E /* NativeSpeechPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -333,7 +349,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 33;
+				CURRENT_PROJECT_VERSION = 34;
 				DEVELOPMENT_TEAM = LCN99JS59U;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -341,7 +357,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.6.7;
+				MARKETING_VERSION = 1.6.8;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = com.alvoprompt.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -357,7 +373,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 33;
+				CURRENT_PROJECT_VERSION = 34;
 				DEVELOPMENT_TEAM = LCN99JS59U;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -365,7 +381,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.6.7;
+				MARKETING_VERSION = 1.6.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.alvoprompt.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";

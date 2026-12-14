@@ -32,7 +32,7 @@ interface SettingsPanelProps {
   isRecording?: boolean
   filterUnavailable?: boolean
   onClose: () => void
-  cameraUsesAutomaticScroll?: boolean
+  voiceWithCameraUnavailable?: boolean
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -114,7 +114,7 @@ function TouchSlider({ label, value, min, max, step, onChange }: { label: string
   </div>
 }
 
-export default function SettingsPanel({ settings, wordCount, isRecording = false, filterUnavailable = false, cameraUsesAutomaticScroll = false, onClose }: SettingsPanelProps) {
+export default function SettingsPanel({ settings, wordCount, isRecording = false, filterUnavailable = false, voiceWithCameraUnavailable = false, onClose }: SettingsPanelProps) {
   const [category, setCategory] = useState<'camera' | 'reading' | 'text' | 'background'>('camera')
   const scrollRef = useRef<HTMLDivElement>(null)
   const categories = [{ id:'camera', label:'Câmera' }, { id:'reading', label:'Leitura' }, { id:'text', label:'Texto' }, { id:'background', label:'Fundo' }] as const
@@ -299,7 +299,7 @@ export default function SettingsPanel({ settings, wordCount, isRecording = false
               Rolagem
             </h3>
             <p className="settings-help">Escolha como o texto acompanha sua apresentação.</p>
-            {settings.mode === 'voice' && cameraUsesAutomaticScroll && <p className="settings-notice">No iPhone, com a câmera ligada, o texto usa a velocidade automática. Ajuste abaixo.</p>}
+            {settings.mode === 'voice' && voiceWithCameraUnavailable && <p className="settings-notice">Atualize o app para acompanhar a voz com a câmera. No navegador do iPhone, escolha a velocidade automática ou desligue a câmera para usar a voz.</p>}
             <Row label="Como o texto avança">
               <Segmented
                 value={settings.mode}
@@ -312,7 +312,7 @@ export default function SettingsPanel({ settings, wordCount, isRecording = false
                 onChange={(mode) => updateSettings({ mode })}
               />
             </Row>
-            {(settings.mode === 'fixed' || (settings.mode === 'voice' && cameraUsesAutomaticScroll)) && (
+            {settings.mode === 'fixed' && (
               <Row label={`Velocidade: ${settings.wpm} palavras/min`}>
                 <TouchSlider label="velocidade" min={60} max={300} step={1} value={settings.wpm} onChange={value => updateSettings({ wpm: value })} />
               </Row>
@@ -329,7 +329,7 @@ export default function SettingsPanel({ settings, wordCount, isRecording = false
                 </p>
               </>
             )}
-            {settings.mode === 'voice' && !cameraUsesAutomaticScroll && (
+            {settings.mode === 'voice' && !voiceWithCameraUnavailable && (
               <>
                 <Row label={`Sensibilidade: ${Math.round(settings.voiceSensitivity * 100)}%`}>
                   <TouchSlider label="sensibilidade da voz" min={0.4} max={0.9} step={0.05} value={settings.voiceSensitivity} onChange={value => updateSettings({ voiceSensitivity: value })} />

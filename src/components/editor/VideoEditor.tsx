@@ -23,7 +23,7 @@ import {
 
 import { captionsFromWords, captionsForRanges, captionsSrt, extractTranscriptionAudio, validateTimedWords } from '../../lib/alignedCaptions'
 import { useVideoProjectSave } from '../../hooks/useVideoProjectSave'
-import { getVideoVersion, listVideoVersions, saveVideoVersion, updateVideoProject, type TimedWord, type VideoEdit, type VideoVersionSummary } from '../../lib/videoProjects'
+import { getVideoVersion, listVideoVersions, saveVideoVersion, updateVideoProject, mediaScope, type TimedWord, type VideoEdit, type VideoVersionSummary } from '../../lib/videoProjects'
 import { prepareRecordedPlayback } from '../../lib/recordingAudio'
 import CutPreview from './CutPreview'
 import MotionPreview from './MotionPreview'
@@ -55,6 +55,7 @@ export default function VideoEditor() {
 
 function Editor() {
   const recording = useAppStore((s) => s.recording)
+  const nativeOwnerScope = recording?.project?.scope ?? mediaScope(useAppStore.getState().mediaOwner, useAppStore.getState().cloudWorkspace?.id ?? null)
   const currentScript = useAppStore((s) => s.currentScript)
   const setRecording = useAppStore((s) => s.setRecording)
   const setView = useAppStore((s) => s.setView)
@@ -607,6 +608,7 @@ function Editor() {
       const blob = await renderVideo({
         sourceBlob: recording.blob,
         nativeSource: recording.project ? { id: recording.project.id, scope: recording.project.scope } : undefined,
+        nativeOwnerScope,
         sourceInfo: { width: meta.w, height: meta.h, duration: meta.dur },
         preserveOriginal: exportQuality === 'hd',
         targetWidth: targetW,
@@ -664,7 +666,7 @@ function Editor() {
         for (let index = 0; index < parts.length; index++) {
           setProcessStage(`Preparando Story ${index + 1} de ${parts.length}…`)
           const range = parts[index]!
-          const part = await renderVideo({ sourceBlob: blob, targetWidth: info.width, targetHeight: info.height, crop: { sx: 0, sy: 0, sw: info.width, sh: info.height }, keepRanges: [range], captions: [], theme: CAPTION_THEMES.find(t => t.key === 'none')!, videoBitsPerSecond: exportQuality === 'compact' ? 2_500_000 : 8_000_000, signal: controller.signal, onProgress: p => setProgress(0.45 + 0.55 * (index + p) / parts.length) })
+          const part = await renderVideo({ sourceBlob: blob, nativeOwnerScope, targetWidth: info.width, targetHeight: info.height, crop: { sx: 0, sy: 0, sw: info.width, sh: info.height }, keepRanges: [range], captions: [], theme: CAPTION_THEMES.find(t => t.key === 'none')!, videoBitsPerSecond: exportQuality === 'compact' ? 2_500_000 : 8_000_000, signal: controller.signal, onProgress: p => setProgress(0.45 + 0.55 * (index + p) / parts.length) })
           const name = storyFileName(index, parts.length, part.type)
           setStoryParts(previous => [...previous, { blob: part, url: URL.createObjectURL(part), name, duration: range.end - range.start }])
           if (recording.project && edit) await saveVideoVersion(recording.project.id, recording.project.scope, part, edit, `Instagram Stories · parte ${index + 1} de ${parts.length}`)
@@ -781,6 +783,8 @@ function Editor() {
         const range = { start: seg.start, end: Math.min(seg.end, meta.dur) }
         const blob = await renderVideo({
           sourceBlob: recording.blob,
+          nativeSource: recording.project ? { id: recording.project.id, scope: recording.project.scope } : undefined,
+          nativeOwnerScope,
           targetWidth: target.w!,
           targetHeight: target.h!,
           crop,

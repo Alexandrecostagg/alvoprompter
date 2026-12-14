@@ -22,6 +22,7 @@ export function usePrompterEngine({ mode, wordCount, wpm, onFrame }: EngineOptio
     stateRef.current = next
     setState(next)
   }, [])
+  const getState = useCallback(() => stateRef.current, [])
 
   const tick = useCallback(
     (ts: number) => {
@@ -122,6 +123,7 @@ export function usePrompterEngine({ mode, wordCount, wpm, onFrame }: EngineOptio
 
   return {
     state,
+    getState,
     fraction: fractionRef,
     start,
     pause,

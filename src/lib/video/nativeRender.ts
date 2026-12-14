@@ -1,12 +1,12 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
-import { Directory, Filesystem } from '@capacitor/filesystem'
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { readNativeMovie } from '../capture/readNativeMovie'
 import type { CaptureValidation } from '../capture/types'
 import type { RenderConfig } from './render'
 
 interface ExportedMovie { uri: string; type: string; bytes: number; validation: CaptureValidation }
 interface NativeExport {
-  render(options: { id: string; source?: { id: string; scope: string }; uri?: string; config: object }): Promise<ExportedMovie>
+  render(options: { id: string; scope: string; source?: { id: string; scope: string }; uri?: string; config: object }): Promise<ExportedMovie>
   cancel(options: { id: string }): Promise<void>
   addListener(event: 'progress', callback: (event: { id: string; fraction: number }) => void): Promise<PluginListenerHandle>
 }
@@ -46,12 +46,14 @@ async function stage(blob: Blob, path: string, signal?: AbortSignal): Promise<st
 
 export async function renderNativeVideo(cfg: RenderConfig): Promise<Blob> {
   const id = crypto.randomUUID(), folder = `Application Support/VideoExportInputs/${id}`
+  const scope = cfg.nativeOwnerScope ?? cfg.nativeSource?.scope ?? '[null,null]'
   let listener: PluginListenerHandle | undefined
   let cancelled = false, running = false, timer: ReturnType<typeof setTimeout> | undefined
   const cancel = () => { cancelled = true; if (running) void nativeExport.cancel({ id }).catch(() => undefined) }
   cfg.signal?.addEventListener('abort', cancel, { once: true })
   try {
     if (cfg.signal?.aborted) throw aborted()
+    await Filesystem.writeFile({ path: `${folder}/ownership.json`, directory: Directory.Library, data: JSON.stringify({ scope }), encoding: Encoding.UTF8, recursive: true })
     let source = cfg.nativeSource
     if (source) {
       const base = `Application Support/CameraTakes/${source.id}`
@@ -76,12 +78,12 @@ export async function renderNativeVideo(cfg: RenderConfig): Promise<Blob> {
     let progress = 0
     listener = await nativeExport.addListener('progress', event => { if (event.id === id && !cancelled) { progress = Math.max(progress, Math.min(.98, event.fraction)); cfg.onProgress?.(progress) } })
     if (cancelled || cfg.signal?.aborted) throw aborted()
-    const { sourceBlob: _blob, sourceVideo: _video, nativeSource: _source, sourceInfo: _info, preserveOriginal: _preserve, cropAt: _cropAt, onProgress: _onProgress, signal: _signal, ...values } = cfg
+    const { sourceBlob: _blob, sourceVideo: _video, nativeSource: _source, nativeOwnerScope: _scope, sourceInfo: _info, preserveOriginal: _preserve, cropAt: _cropAt, onProgress: _onProgress, signal: _signal, ...values } = cfg
     running = true
     // A disconnected native bridge must also release the UI, even if no result event arrives.
     const duration = cfg.keepRanges.reduce((sum, range) => sum + range.end - range.start, 0)
     const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => { cancel(); reject(new Error('A exportação demorou além do esperado. O original e sua edição foram mantidos.')) }, Math.max(120_000, duration * 5000 + 60_000)) })
-    const result = await Promise.race([nativeExport.render({ id, source, uri, config: { ...values, cropPath, logo, music } }), timeout])
+    const result = await Promise.race([nativeExport.render({ id, scope, source, uri, config: { ...values, cropPath, logo, music } }), timeout])
     if (cancelled || cfg.signal?.aborted) throw aborted()
     if (!result.validation.healthy || !result.bytes) throw new Error('O vídeo final não passou na conferência de imagem e áudio.')
     const blob = await readNativeMovie(result)

@@ -19,7 +19,11 @@ final class CaptureBridgeViewController: CAPBridgeViewController {
         web.frame = host.bounds; web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         host.addSubview(web)
         view = host
-        bridge?.registerPluginInstance(NativeCameraPlugin(surface: surface, web: web))
-        bridge?.registerPluginInstance(NativeVideoExportPlugin())
+        let mediaActivity = NativeMediaActivity()
+        let speech = NativeSpeechService()
+        bridge?.registerPluginInstance(NativeCameraPlugin(surface: surface, web: web, mediaActivity: mediaActivity, speech: speech))
+        bridge?.registerPluginInstance(NativeSpeechPlugin(service: speech))
+        bridge?.registerPluginInstance(NativeVideoExportPlugin(mediaActivity: mediaActivity))
+        bridge?.registerPluginInstance(NativeMediaPlugin(activity: mediaActivity))
     }
 }

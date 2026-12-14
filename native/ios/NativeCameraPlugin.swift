@@ -20,6 +20,8 @@ final class NativeCameraPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureFileOutput
     private enum Phase { case idle, preparing, ready, starting, recording, finishing }
     private let cameraQueue = DispatchQueue(label: "com.alvoprompter.capture", qos: .userInitiated)
     private let surface: NativeCameraSurface
+    private let mediaActivity: NativeMediaActivity
+    private let speech: NativeSpeechService
     private weak var web: WKWebView?
     private var session: AVCaptureSession?
     private var movie: AVCaptureMovieFileOutput?
@@ -35,8 +37,8 @@ final class NativeCameraPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureFileOutput
     private var ownsAudioSession = false
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
 
-    init(surface: NativeCameraSurface, web: WKWebView) {
-        self.surface = surface; self.web = web
+    init(surface: NativeCameraSurface, web: WKWebView, mediaActivity: NativeMediaActivity, speech: NativeSpeechService) {
+        self.surface = surface; self.web = web; self.mediaActivity = mediaActivity; self.speech = speech
         super.init()
     }
 
@@ -74,6 +76,7 @@ final class NativeCameraPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureFileOutput
         movie.minFreeDiskSpaceLimit = 100 * 1024 * 1024
         guard session.canAddOutput(movie) else { throw CaptureFileError.invalid("O aparelho não disponibilizou a gravação nativa.") }
         session.addOutput(movie)
+        speech.connectCamera(session)
         session.commitConfiguration()
         try AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .videoRecording, options: [.allowBluetooth])
         ownsAudioSession = true
@@ -116,6 +119,7 @@ final class NativeCameraPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureFileOutput
             let orientation = self.videoOrientation()
             self.cameraQueue.async {
                 guard self.phase == .ready, let movie = self.movie, self.session?.isRunning == true else { call.reject("A câmera não está pronta para gravar."); return }
+                guard self.mediaActivity.begin("capture") else { call.reject("A limpeza dos arquivos locais está em andamento. Aguarde para gravar."); return }
                 do {
                     let folder = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("CameraTakes", isDirectory: true)
                     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -141,7 +145,7 @@ final class NativeCameraPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureFileOutput
                         if movie.isRecording { self.interrupt("A câmera não confirmou o início da tomada.") }
                         else { self.teardown() }
                     }
-                } catch { call.reject(error.localizedDescription) }
+                } catch { self.mediaActivity.end("capture"); call.reject(error.localizedDescription) }
             }
         }
     }
@@ -237,13 +241,17 @@ final class NativeCameraPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureFileOutput
     }
 
     private func teardown() {
+        mediaActivity.end("capture")
         generation += 1
         observers.forEach { NotificationCenter.default.removeObserver($0) }; observers.removeAll()
         if session?.isRunning == true { session?.stopRunning() }
         session = nil; movie = nil; phase = .idle
+        speech.disconnectCamera()
         if ownsAudioSession {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            if !speech.keepsAudioSession {
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+                try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            }
             ownsAudioSession = false
         }
         DispatchQueue.main.async { self.surface.previewLayer.session = nil; self.surface.isHidden = true }

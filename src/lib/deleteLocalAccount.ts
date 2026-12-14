@@ -1,8 +1,11 @@
 import { db } from './db'
 import { readDrafts } from './drafts'
 import { clearSyncPass } from './syncWorker'
+import { cleanupNativeMedia } from './nativeMediaCleanup'
 
-export async function deleteLocalAccount(uid: string, workspaceIds: string[], eraseDevice: boolean): Promise<void> {
+export async function deleteLocalAccount(uid: string, workspaceIds: string[], eraseDevice: boolean): Promise<{ unassigned: number }> {
+  // Keep database references until native cleanup succeeds, including legacy ownership proof.
+  const native = await cleanupNativeMedia(uid, eraseDevice)
   const workspaces = new Set(workspaceIds)
   await db.transaction('rw', db.tables, async () => {
     if (eraseDevice) { for (const table of db.tables) await table.clear(); return }
@@ -25,4 +28,5 @@ export async function deleteLocalAccount(uid: string, workspaceIds: string[], er
   const drafts = eraseDevice ? [] : readDrafts().filter(s => !s.cloudWorkspaceId || !workspaces.has(s.cloudWorkspaceId))
   localStorage.setItem('alvoprompter-recovery-v1', JSON.stringify(drafts))
   clearSyncPass()
+  return { unassigned: native.unassigned }
 }
