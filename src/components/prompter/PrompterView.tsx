@@ -477,7 +477,9 @@ export default function PrompterView() {
       engine.stop()
       return
     }
-    voice.reset(Math.round(engine.fraction.current * Math.max(0, words.length - 1)))
+    // A silence pause keeps the same recognition segment alive. Re-anchoring
+    // its cumulative transcript here would replay words already consumed.
+    if (!pausedByVoiceRef.current || !voice.listening) voice.reset(Math.round(engine.fraction.current * Math.max(0, words.length - 1)))
     if (settings.mode === 'voice' && (rehearsalAudio.active || cameraBlocksVoice || !voice.supported)) return
     pausedByVoiceRef.current = false
     engine.start()
