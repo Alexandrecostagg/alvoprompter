@@ -41,7 +41,7 @@ jobs:
       - run: npm ci
       - run: npm run security:build-dependency
       - run: npm run security:archive-toolchain
-      - run: node --test scripts/plist-toolchain.test.cjs
+      - run: node --test scripts/verify-plist-toolchain.cjs
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
